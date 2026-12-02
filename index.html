@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>ZOMBIE KAMPUNG HP</title>
+<style>
+*{box-sizing:border-box;touch-action:none}
+body{margin:0;background:#0f0f0f;color:white;font-family:Arial;text-align:center;overflow:hidden}
+#hud{padding:8px;background:#1a1a1a;display:flex;justify-content:space-around;font-size:13px;font-weight:bold}
+canvas{background:#2d4a22;display:block;margin:0 auto;border:2px solid #ffcc00;max-width:100%;height:auto}
+#controls{position:fixed;bottom:10px;left:0;right:0;display:none;justify-content:space-between;padding:0 20px;z-index:20}
+#joy{width:120px;height:120px;background:rgba(255,255,255,0.2);border-radius:50%;position:relative;border:2px solid white}
+#knob{width:50px;height:50px;background:#ffcc00;border-radius:50%;position:absolute;top:35px;left:35px}
+#btns{display:flex;flex-direction:column;gap:10px}
+.btn{width:70px;height:70px;border-radius:50%;border:none;font-size:25px;font-weight:bold;color:white}
+#shoot{background:#ff2222}
+#run{background:#00aa00;font-size:14px}
+#start{position:fixed;inset:0;background:rgba(0,0,0,0.92);display:flex;flex-direction:column;justify-content:center;align-items:center;z-index:30;padding:20px}
+button.start{padding:16px 30px;font-size:20px;background:#ffcc00;border:none;border-radius:12px;font-weight:bold}
+</style>
+</head>
+<body>
+<div id="hud">
+<span>🧟 <span id="score">0</span></span>
+<span>❤️ <span id="hp">100</span></span>
+<span>🌙 HARI <span id="day">1</span></span>
+<span>🔫 Golok</span>
+</div>
+<canvas id="game" width="800" height="500"></canvas>
+
+<div id="controls">
+<div id="joy"><div id="knob"></div></div>
+<div id="btns">
+<button class="btn" id="run">LARI</button>
+<button class="btn" id="shoot">🔫</button>
+</div>
+</div>
+
+<div id="start">
+<h1 style="color:#ffcc00;font-size:32px">🧟 ZOMBIE<br>KAMPUNG 🧟</h1>
+<p>Bandung diserang zombie!</p>
+<p>🕹️ Joystick kiri = Jalan<br>🔫 Tombol merah = Tembak<br>🟢 Tombol hijau = Lari<br>🍗 Ambil ayam buat nyawa</p>
+<button class="start" onclick="startGame()">MULAI MAIN ▶️</button>
+</div>
+
+<script>
+let canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+let player={x:400,y:250,hp:100,speed:3}, zombies=[], bullets=[], foods=[];
+let score=0, day=1, joy={x:0,y:0,active:false}, aim={x:1,y:0}, playing=false;
+let joyEl=document.getElementById('joy'), knob=document.getElementById('knob');
+
+function startGame(){
+  document.getElementById('start').style.display='none';
+  document.getElementById('controls').style.display='flex';
+  playing=true; spawnZombie(); setInterval(spawnZombie,1800); setInterval(spawnFood,7000);
+  requestAnimationFrame(loop);
+}
+function spawnZombie(){
+  if(!playing) return;
+  let side=Math.floor(Math.random()*4), x=0,y=0;
+  if(side==0){x=Math.random()*800;y=0} if(side==1){x=800;y=Math.random()*500}
+  if(side==2){x=Math.random()*800;y=500} if(side==3){x=0;y=Math.random()*500}
+  let type=Math.random()<0.25?'fast':'normal';
+  zombies.push({x,y,hp:type=='fast'?30:50,speed:type=='fast'?1.9:1.0,type});
+}
+function spawnFood(){ foods.push({x:Math.random()*750+25,y:Math.random()*450+25}); }
+
+// Joystick
+joyEl.addEventListener('touchstart',e=>{joy.active=true; handleJoy(e)}, {passive:false});
+joyEl.addEventListener('touchmove',e=>{e.preventDefault(); handleJoy(e)}, {passive:false});
+joyEl.addEventListener('touchend',()=>{joy={x:0,y:0,active:false}; knob.style.top='35px'; knob.style.left='35px'});
+function handleJoy(e){
+  let r=joyEl.getBoundingClientRect();
+  let t=e.touches[0];
+  let dx=t.clientX-(r.left+60), dy=t.clientY-(r.top+60);
+  let d=Math.sqrt(dx*dx+dy*dy); if(d>40){dx=dx/d*40; dy=dy/d*40}
+  joy.x=dx/40; joy.y=dy/40; if(d>5){aim.x=dx; aim.y=dy}
+  knob.style.left=(35+dx)+'px'; knob.style.top=(35+dy)+'px';
+}
+// Tombol Tembak - Auto aim ke zombie terdekat
+document.getElementById('shoot').addEventListener('touchstart',e=>{
+  e.preventDefault(); if(!playing) return;
+  let target=null, best=9999;
+  zombies.forEach(z=>{let d=Math.hypot(z.x-player.x,z.y-player.y); if(d<best){best=d; target=z}});
+  let ang=0;
+  if(target) ang=Math.atan2(target.y-player.y,target.x-player.x);
+  else ang=Math.atan2(aim.y,aim.x);
+  bullets.push({x:player.x,y:player.y,dx:Math.cos(ang)*8,dy:Math.sin(ang)*8});
+});
+let running=false;
+document.getElementById('run').addEventListener('touchstart',e=>{e.preventDefault(); running=true});
+document.getElementById('run').addEventListener('touchend',()=>running=false);
+
+function loop(){
+  if(!playing) return;
+  let sp=running?5.5:player.speed;
+  player.x+=joy.x*sp; player.y+=joy.y*sp;
+  player.x=Math.max(15,Math.min(785,player.x)); player.y=Math.max(15,Math.min(485,player.y));
+  bullets=bullets.filter(b=>{b.x+=b.dx;b.y+=b.dy; return b.x>0&&b.x<800&&b.y>0&&b.y<500});
+  zombies.forEach(z=>{
+    let dx=player.x-z.x, dy=player.y-z.y, d=Math.sqrt(dx*dx+dy*dy)||1;
+    z.x+=dx/d*z.speed; z.y+=dy/d*z.speed;
+    if(d<26){ player.hp-=0.5; document.getElementById('hp').textContent=Math.ceil(player.hp); }
+  });
+  bullets.forEach(b=>{
+    zombies.forEach((z,i)=>{
+      if(Math.abs(b.x-z.x)<22 && Math.abs(b.y-z.y)<22){ z.hp-=25; if(z.hp<=0){ zombies.splice(i,1); score+=10; } }
+    });
+  });
+  foods.forEach((f,i)=>{
+    if(Math.abs(player.x-f.x)<28 && Math.abs(player.y-f.y)<28){ player.hp=Math.min(100,player.hp+25); foods.splice(i,1); }
+  });
+  if(score>0 && score%100==0){ day=Math.floor(score/100)+1; document.getElementById('day').textContent=day; }
+
+  ctx.fillStyle='#2d4a22'; ctx.fillRect(0,0,800,500);
+  ctx.fillStyle='#5a4a33'; ctx.fillRect(0,240,800,20); ctx.fillRect(390,0,20,500);
+  // Rumah-rumahan
+  ctx.fillStyle='#7a2a2a'; ctx.fillRect(60,60,100,70); ctx.fillStyle='#333'; ctx.fillRect(120,90,40,40);
+  ctx.fillStyle='#2a5a7a'; ctx.fillRect(640,60,100,70); ctx.fillStyle='#ffcc00'; ctx.fillRect(690,90,30,30);
+  ctx.fillStyle='#555'; ctx.fillRect(60,370,100,70); ctx.fillStyle='#2a7a2a'; ctx.fillRect(640,370,100,70);
+
+  ctx.fillStyle='#ffcc00'; ctx.beginPath(); ctx.arc(player.x,player.y,16,0,Math.PI*2); ctx.fill();
+  ctx.font='20px Arial'; ctx.textAlign='center'; ctx.fillText('🧑',player.x,player.y+7);
+  zombies.forEach(z=>{
+    ctx.fillStyle=z.type=='fast'?'#ff4444':'#44ff44';
+    ctx.beginPath(); ctx.arc(z.x,z.y,15,0,Math.PI*2); ctx.fill();
+    ctx.fillText('🧟',z.x,z.y+7);
+  });
+  ctx.fillStyle='yellow'; bullets.forEach(b=>ctx.fillRect(b.x-3,b.y-3,6,6));
+  foods.forEach(f=>ctx.fillText('🍗',f.x,f.y));
+  document.getElementById('score').textContent=score;
+  if(player.hp<=0){ playing=false; alert('GAME OVER! Skor lu: '+score+'\nCoba lagi Pahlawan Kampung!'); location.reload(); }
+  requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
