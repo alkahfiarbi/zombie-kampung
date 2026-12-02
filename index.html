@@ -3,19 +3,20 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>ZOMBIE KAMPUNG HP</title>
+<title>ZOMBIE KAMPUNG 3D + SUARA</title>
 <style>
 *{box-sizing:border-box;touch-action:none}
 body{margin:0;background:#0f0f0f;color:white;font-family:Arial;text-align:center;overflow:hidden}
 #hud{padding:8px;background:#1a1a1a;display:flex;justify-content:space-around;font-size:13px;font-weight:bold}
-canvas{background:#2d4a22;display:block;margin:0 auto;border:2px solid #ffcc00;max-width:100%;height:auto}
-#controls{position:fixed;bottom:10px;left:0;right:0;display:none;justify-content:space-between;padding:0 20px;z-index:20}
+canvas{background:#2d4a22;display:block;margin:0 auto;max-width:100%;height:auto;border:2px solid #ffcc00}
+#controls{position:fixed;bottom:8px;left:0;right:0;display:none;justify-content:space-between;padding:0 15px;z-index:20}
 #joy{width:120px;height:120px;background:rgba(255,255,255,0.2);border-radius:50%;position:relative;border:2px solid white}
 #knob{width:50px;height:50px;background:#ffcc00;border-radius:50%;position:absolute;top:35px;left:35px}
-#btns{display:flex;flex-direction:column;gap:10px}
-.btn{width:70px;height:70px;border-radius:50%;border:none;font-size:25px;font-weight:bold;color:white}
+#btns{display:flex;flex-direction:column;gap:8px}
+.btn{width:68px;height:68px;border-radius:50%;border:none;font-size:24px;font-weight:bold;color:white}
 #shoot{background:#ff2222}
-#run{background:#00aa00;font-size:14px}
+#run{background:#00aa00;font-size:13px}
+#soundBtn{background:#333;font-size:13px;width:68px;height:35px;border-radius:10px}
 #start{position:fixed;inset:0;background:rgba(0,0,0,0.92);display:flex;flex-direction:column;justify-content:center;align-items:center;z-index:30;padding:20px}
 button.start{padding:16px 30px;font-size:20px;background:#ffcc00;border:none;border-radius:12px;font-weight:bold}
 </style>
@@ -25,7 +26,7 @@ button.start{padding:16px 30px;font-size:20px;background:#ffcc00;border:none;bor
 <span>🧟 <span id="score">0</span></span>
 <span>❤️ <span id="hp">100</span></span>
 <span>🌙 HARI <span id="day">1</span></span>
-<span>🔫 Golok</span>
+<button id="soundBtn" onclick="toggleSound()">🔊 SUARA: ON</button>
 </div>
 <canvas id="game" width="800" height="500"></canvas>
 
@@ -38,22 +39,68 @@ button.start{padding:16px 30px;font-size:20px;background:#ffcc00;border:none;bor
 </div>
 
 <div id="start">
-<h1 style="color:#ffcc00;font-size:32px">🧟 ZOMBIE<br>KAMPUNG 🧟</h1>
-<p>Bandung diserang zombie!</p>
-<p>🕹️ Joystick kiri = Jalan<br>🔫 Tombol merah = Tembak<br>🟢 Tombol hijau = Lari<br>🍗 Ambil ayam buat nyawa</p>
+<h1 style="color:#ffcc00;font-size:28px">🧟 ZOMBIE<br>KAMPUNG 3D 🧟</h1>
+<p>🔊 Ada suara tembak & zombie!<br>🎮 Karakter udah 3D, ada bayangan & shading</p>
+<p>🕹️ Joystick = Jalan | 🔫 = Tembak<br>🍗 = Tambah Nyawa</p>
 <button class="start" onclick="startGame()">MULAI MAIN ▶️</button>
+<p style="font-size:12px;color:#aaa">* Pencet MULAI dulu biar suaranya aktif di HP</p>
 </div>
 
 <script>
 let canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
-let player={x:400,y:250,hp:100,speed:3}, zombies=[], bullets=[], foods=[];
-let score=0, day=1, joy={x:0,y:0,active:false}, aim={x:1,y:0}, playing=false;
-let joyEl=document.getElementById('joy'), knob=document.getElementById('knob');
+let player={x:400,y:250,hp:100,speed:3,walk:0,face:1}, zombies=[], bullets=[], foods=[], particles=[];
+let score=0, day=1, joy={x:0,y:0}, aim={x:1,y:0}, playing=false, soundOn=true, audioCtx=null;
+
+function toggleSound(){ soundOn=!soundOn; document.getElementById('soundBtn').textContent=soundOn?'🔊 SUARA: ON':'🔇 SUARA: OFF'; }
+function initAudio(){ if(!audioCtx) audioCtx=new (window.AudioContext||window.webkitAudioContext)(); if(audioCtx.state=='suspended') audioCtx.resume(); }
+
+// === SUARA TEMBAK - Dor! ===
+function playShoot(){
+  if(!soundOn||!audioCtx) return;
+  let t=audioCtx.currentTime;
+  let osc=audioCtx.createOscillator(), gain=audioCtx.createGain();
+  osc.type='square'; osc.frequency.setValueAtTime(180,t); osc.frequency.exponentialRampToValueAtTime(40,t+0.15);
+  gain.gain.setValueAtTime(0.3,t); gain.gain.exponentialRampToValueAtTime(0.01,t+0.15);
+  osc.connect(gain); gain.connect(audioCtx.destination); osc.start(t); osc.stop(t+0.15);
+  // Noise dor
+  let buf=audioCtx.createBuffer(1,2000,44100), d=buf.getChannelData(0);
+  for(let i=0;i<2000;i++) d[i]=(Math.random()*2-1)*(1-i/2000);
+  let src=audioCtx.createBufferSource(); src.buffer=buf;
+  let g2=audioCtx.createGain(); g2.gain.value=0.25; src.connect(g2); g2.connect(audioCtx.destination); src.start(t);
+}
+// === SUARA ZOMBIE - Aarghh ===
+function playZombie(){
+  if(!soundOn||!audioCtx||Math.random()>0.3) return;
+  let t=audioCtx.currentTime;
+  let osc=audioCtx.createOscillator(), gain=audioCtx.createGain();
+  osc.type='sawtooth'; osc.frequency.setValueAtTime(80+Math.random()*40,t);
+  osc.frequency.linearRampToValueAtTime(50,t+0.5);
+  gain.gain.setValueAtTime(0.08,t); gain.gain.exponentialRampToValueAtTime(0.01,t+0.5);
+  osc.connect(gain); gain.connect(audioCtx.destination); osc.start(t); osc.stop(t+0.5);
+}
+// === SUARA KENA / MATI ===
+function playHit(){
+  if(!soundOn||!audioCtx) return;
+  let t=audioCtx.currentTime;
+  let osc=audioCtx.createOscillator(), gain=audioCtx.createGain();
+  osc.type='triangle'; osc.frequency.setValueAtTime(300,t); osc.frequency.exponentialRampToValueAtTime(60,t+0.2);
+  gain.gain.setValueAtTime(0.2,t); gain.gain.exponentialRampToValueAtTime(0.01,t+0.2);
+  osc.connect(gain); gain.connect(audioCtx.destination); osc.start(t); osc.stop(t+0.2);
+}
+function playEat(){
+  if(!soundOn||!audioCtx) return;
+  let t=audioCtx.currentTime;
+  let osc=audioCtx.createOscillator(), gain=audioCtx.createGain();
+  osc.type='sine'; osc.frequency.setValueAtTime(500,t); osc.frequency.setValueAtTime(800,t+0.1);
+  gain.gain.setValueAtTime(0.15,t); gain.gain.exponentialRampToValueAtTime(0.01,t+0.2);
+  osc.connect(gain); gain.connect(audioCtx.destination); osc.start(t); osc.stop(t+0.2);
+}
 
 function startGame(){
+  initAudio(); playShoot();
   document.getElementById('start').style.display='none';
   document.getElementById('controls').style.display='flex';
-  playing=true; spawnZombie(); setInterval(spawnZombie,1800); setInterval(spawnFood,7000);
+  playing=true; spawnZombie(); setInterval(spawnZombie,1800); setInterval(spawnFood,7000); setInterval(playZombie,2500);
   requestAnimationFrame(loop);
 }
 function spawnZombie(){
@@ -61,76 +108,158 @@ function spawnZombie(){
   let side=Math.floor(Math.random()*4), x=0,y=0;
   if(side==0){x=Math.random()*800;y=0} if(side==1){x=800;y=Math.random()*500}
   if(side==2){x=Math.random()*800;y=500} if(side==3){x=0;y=Math.random()*500}
-  let type=Math.random()<0.25?'fast':'normal';
-  zombies.push({x,y,hp:type=='fast'?30:50,speed:type=='fast'?1.9:1.0,type});
+  let r=Math.random(); let type=r<0.2?'fast':r<0.35?'big':'normal';
+  zombies.push({x,y,hp:type=='big'?150:type=='fast'?30:50,speed:type=='big'?0.7:type=='fast'?2.0:1.0,type,walk:Math.random()*10,face:1,hit:0});
 }
-function spawnFood(){ foods.push({x:Math.random()*750+25,y:Math.random()*450+25}); }
+function spawnFood(){ foods.push({x:Math.random()*750+25,y:Math.random()*450+25,bob:0}); }
 
-// Joystick
-joyEl.addEventListener('touchstart',e=>{joy.active=true; handleJoy(e)}, {passive:false});
-joyEl.addEventListener('touchmove',e=>{e.preventDefault(); handleJoy(e)}, {passive:false});
-joyEl.addEventListener('touchend',()=>{joy={x:0,y:0,active:false}; knob.style.top='35px'; knob.style.left='35px'});
+let joyEl=document.getElementById('joy'), knob=document.getElementById('knob');
+joyEl.addEventListener('touchstart',e=>{handleJoy(e)},{passive:false});
+joyEl.addEventListener('touchmove',e=>{e.preventDefault(); handleJoy(e)},{passive:false});
+joyEl.addEventListener('touchend',()=>{joy={x:0,y:0}; knob.style.top='35px'; knob.style.left='35px'});
 function handleJoy(e){
-  let r=joyEl.getBoundingClientRect();
-  let t=e.touches[0];
+  let r=joyEl.getBoundingClientRect(); let t=e.touches[0];
   let dx=t.clientX-(r.left+60), dy=t.clientY-(r.top+60);
   let d=Math.sqrt(dx*dx+dy*dy); if(d>40){dx=dx/d*40; dy=dy/d*40}
-  joy.x=dx/40; joy.y=dy/40; if(d>5){aim.x=dx; aim.y=dy}
+  joy.x=dx/40; joy.y=dy/40; if(Math.abs(dx)>5) player.face=dx>0?1:-1;
+  if(d>5){aim.x=dx; aim.y=dy}
   knob.style.left=(35+dx)+'px'; knob.style.top=(35+dy)+'px';
 }
-// Tombol Tembak - Auto aim ke zombie terdekat
 document.getElementById('shoot').addEventListener('touchstart',e=>{
-  e.preventDefault(); if(!playing) return;
-  let target=null, best=9999;
+  e.preventDefault(); if(!playing) return; playShoot();
+  let target=null,best=9999;
   zombies.forEach(z=>{let d=Math.hypot(z.x-player.x,z.y-player.y); if(d<best){best=d; target=z}});
-  let ang=0;
-  if(target) ang=Math.atan2(target.y-player.y,target.x-player.x);
-  else ang=Math.atan2(aim.y,aim.x);
-  bullets.push({x:player.x,y:player.y,dx:Math.cos(ang)*8,dy:Math.sin(ang)*8});
+  let ang=target?Math.atan2(target.y-player.y,target.x-player.x):Math.atan2(aim.y,aim.x);
+  bullets.push({x:player.x,y:player.y-5,dx:Math.cos(ang)*10,dy:Math.sin(ang)*10});
+  // Muzzle flash
+  particles.push({x:player.x+player.face*20,y:player.y-5,vx:player.face*2,vy:0,life:4,flash:true});
 });
 let running=false;
 document.getElementById('run').addEventListener('touchstart',e=>{e.preventDefault(); running=true});
 document.getElementById('run').addEventListener('touchend',()=>running=false);
 
+// === KARAKTER 3D - PLAYER ===
+function drawPlayer3D(x,y,walk,face){
+  ctx.save(); ctx.translate(x,y); ctx.scale(face,1);
+  let legSwing=Math.sin(walk)*7; let bob=Math.abs(Math.sin(walk))*3;
+  // Bayangan 3D
+  ctx.fillStyle='rgba(0,0,0,0.4)'; ctx.beginPath(); ctx.ellipse(0,22,18,5,0,0,Math.PI*2); ctx.fill();
+  ctx.translate(0,-bob);
+  // Kaki 3D - sepatu
+  ctx.fillStyle='#1a1a1a'; ctx.fillRect(-9+legSwing,12,8,10); ctx.fillRect(1-legSwing,12,8,10);
+  ctx.fillStyle='#2222aa'; ctx.fillRect(-8+legSwing,2,6,12); ctx.fillRect(2-legSwing,2,6,12);
+  // Badan 3D - gradient jaket
+  let g=ctx.createLinearGradient(-14,0,14,0); g.addColorStop(0,'#ffaa00'); g.addColorStop(0.5,'#ffdd55'); g.addColorStop(1,'#cc8800');
+  ctx.fillStyle=g; ctx.beginPath(); ctx.roundRect(-14,-12,28,26,8); ctx.fill();
+  ctx.fillStyle='rgba(255,255,255,0.5)'; ctx.fillRect(-8,-10,5,20); // highlight
+  ctx.fillStyle='#222'; ctx.fillRect(-14,-2,28,3); // sabuk
+  // Tangan + Golok 3D
+  ctx.fillStyle='#ffccaa'; ctx.beginPath(); ctx.arc(16,0,5,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle='#ddd'; ctx.beginPath(); ctx.moveTo(18,-2); ctx.lineTo(32,-14); ctx.lineTo(36,-10); ctx.lineTo(22,4); ctx.fill();
+  ctx.fillStyle='#8a5a2a'; ctx.fillRect(14,-4,8,4);
+  // Kepala 3D - bulat + shading
+  let hg=ctx.createRadialGradient(-4,-24,2,0,-18,10); hg.addColorStop(0,'#ffe0bb'); hg.addColorStop(1,'#e0a070');
+  ctx.fillStyle=hg; ctx.beginPath(); ctx.arc(0,-22,15,0,Math.PI*2); ctx.fill();
+  // Rambut 3D
+  ctx.fillStyle='#111'; ctx.beginPath(); ctx.arc(0,-27,15,Math.PI,Math.PI*1.7); ctx.fill();
+  ctx.fillStyle='#444'; ctx.beginPath(); ctx.arc(-3,-30,6,Math.PI,Math.PI*1.5); ctx.fill();
+  // Mata 3D - ada putih + hitam + kilau
+  ctx.fillStyle='white'; ctx.beginPath(); ctx.arc(6,-21,4,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle='black'; ctx.beginPath(); ctx.arc(7,-21,2,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle='white'; ctx.beginPath(); ctx.arc(8,-22,0.8,0,Math.PI*2); ctx.fill();
+  // Senyum + pipi
+  ctx.strokeStyle='#333'; ctx.lineWidth=1.5; ctx.beginPath(); ctx.arc(5,-15,4,0,Math.PI*0.3); ctx.stroke();
+  ctx.fillStyle='rgba(255,100,100,0.4)'; ctx.beginPath(); ctx.arc(10,-14,2.5,0,Math.PI*2); ctx.fill();
+  ctx.restore();
+}
+
+// === KARAKTER 3D - ZOMBIE ===
+function drawZombie3D(z){
+  ctx.save(); ctx.translate(z.x,z.y);
+  let scale=z.type=='big'?1.7:z.type=='fast'?0.9:1.15;
+  ctx.scale(scale*z.face,scale);
+  let legSwing=Math.sin(z.walk)*8; let sway=Math.sin(z.walk)*3;
+  ctx.fillStyle='rgba(0,0,0,0.45)'; ctx.beginPath(); ctx.ellipse(0,24,18,5,0,0,Math.PI*2); ctx.fill();
+  ctx.rotate(sway*0.02);
+  // Kaki pincang 3D
+  ctx.fillStyle='#111'; ctx.fillRect(-10+legSwing,14,8,10); ctx.fillRect(2-legSwing*0.5,14,8,10);
+  ctx.fillStyle='#333'; ctx.fillRect(-9+legSwing,4,6,12); ctx.fillRect(3-legSwing*0.5,4,6,12);
+  // Badan 3D - baju robek + gradient
+  let col=z.type=='fast'?'#7a1a1a':'#2a4a2a';
+  let g=ctx.createLinearGradient(-15,0,15,0); g.addColorStop(0,col); g.addColorStop(0.5,'#5a7a5a'); g.addColorStop(1,'#111');
+  ctx.fillStyle=g; ctx.beginPath(); ctx.roundRect(-15,-14,30,30,6); ctx.fill();
+  ctx.fillStyle='#000'; ctx.fillRect(-15,0,30,2); ctx.fillRect(-2,-8,10,8); // robekan
+  ctx.fillStyle='red'; ctx.fillRect(-10,-10,5,3);
+  // Tangan zombie ke depan 3D - goyang
+  let armY=Math.sin(z.walk)*4;
+  ctx.fillStyle=z.type=='fast'?'#ffaaaa':'#aaffaa';
+  ctx.beginPath(); ctx.roundRect(-24,-6+armY,12,7,3); ctx.fill();
+  ctx.beginPath(); ctx.roundRect(12,-6-armY,12,7,3); ctx.fill();
+  ctx.fillStyle='#88ff88'; ctx.beginPath(); ctx.arc(-25, -2+armY,3,0,Math.PI*2); ctx.fill();
+  // Kepala 3D - hijau pucat + shading
+  let hg=ctx.createRadialGradient(-5,-28,2,0,-22,12); hg.addColorStop(0,'#ccffcc'); hg.addColorStop(1,'#5a8a5a');
+  ctx.fillStyle=hg; ctx.beginPath(); ctx.arc(0,-26,16,0,Math.PI*2); ctx.fill();
+  // Luka + urat
+  ctx.fillStyle='red'; ctx.fillRect(-10,-36,7,4); ctx.fillRect(5,-32,4,8);
+  ctx.strokeStyle='#2a5a2a'; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(-8,-18); ctx.lineTo(-2,-14); ctx.stroke();
+  // Mata merah menyala 3D
+  ctx.fillStyle='#330000'; ctx.beginPath(); ctx.arc(-5,-26,4,0,Math.PI*2); ctx.arc(6,-26,4,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle='red'; ctx.beginPath(); ctx.arc(-5,-26,2.5,0,Math.PI*2); ctx.arc(6,-26,2.5,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle='white'; ctx.beginPath(); ctx.arc(-4,-27,1,0,Math.PI*2); ctx.fill();
+  // Mulut nganga 3D - gerak
+  let mouth=4+Math.sin(z.walk)*2;
+  ctx.fillStyle='#111'; ctx.beginPath(); ctx.ellipse(2,-16,5,mouth,0,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle='white'; ctx.fillRect(-1,-19,2,2); // gigi
+  if(z.hit>0){ ctx.fillStyle='rgba(255,0,0,0.4)'; ctx.fillRect(-18,-42,36,65); z.hit--; }
+  ctx.restore();
+}
+
 function loop(){
   if(!playing) return;
   let sp=running?5.5:player.speed;
   player.x+=joy.x*sp; player.y+=joy.y*sp;
-  player.x=Math.max(15,Math.min(785,player.x)); player.y=Math.max(15,Math.min(485,player.y));
+  if(Math.abs(joy.x)>0.1||Math.abs(joy.y)>0.1) player.walk+=0.28;
+  player.x=Math.max(22,Math.min(778,player.x)); player.y=Math.max(28,Math.min(472,player.y));
   bullets=bullets.filter(b=>{b.x+=b.dx;b.y+=b.dy; return b.x>0&&b.x<800&&b.y>0&&b.y<500});
   zombies.forEach(z=>{
     let dx=player.x-z.x, dy=player.y-z.y, d=Math.sqrt(dx*dx+dy*dy)||1;
-    z.x+=dx/d*z.speed; z.y+=dy/d*z.speed;
-    if(d<26){ player.hp-=0.5; document.getElementById('hp').textContent=Math.ceil(player.hp); }
+    z.x+=dx/d*z.speed; z.y+=dy/d*z.speed; z.walk+=0.15; z.face=dx>0?1:-1;
+    if(d<30){ player.hp-=0.5; document.getElementById('hp').textContent=Math.ceil(player.hp); }
   });
   bullets.forEach(b=>{
     zombies.forEach((z,i)=>{
-      if(Math.abs(b.x-z.x)<22 && Math.abs(b.y-z.y)<22){ z.hp-=25; if(z.hp<=0){ zombies.splice(i,1); score+=10; } }
+      if(Math.abs(b.x-z.x)<26 && Math.abs(b.y-z.y)<26){
+        z.hp-=25; z.hit=5; playHit();
+        for(let k=0;k<6;k++) particles.push({x:b.x,y:b.y,vx:(Math.random()-0.5)*5,vy:(Math.random()-0.5)*5,life:15});
+        if(z.hp<=0){ zombies.splice(i,1); score+=z.type=='big'?30:10; }
+      }
     });
   });
   foods.forEach((f,i)=>{
-    if(Math.abs(player.x-f.x)<28 && Math.abs(player.y-f.y)<28){ player.hp=Math.min(100,player.hp+25); foods.splice(i,1); }
+    f.bob+=0.1;
+    if(Math.abs(player.x-f.x)<32 && Math.abs(player.y-f.y)<32){ player.hp=Math.min(100,player.hp+25); foods.splice(i,1); playEat(); }
   });
+  particles=particles.filter(p=>{p.x+=p.vx; p.y+=p.vy; p.life--; return p.life>0});
   if(score>0 && score%100==0){ day=Math.floor(score/100)+1; document.getElementById('day').textContent=day; }
 
+  // Background 3D Kampung Malam
   ctx.fillStyle='#2d4a22'; ctx.fillRect(0,0,800,500);
-  ctx.fillStyle='#5a4a33'; ctx.fillRect(0,240,800,20); ctx.fillRect(390,0,20,500);
-  // Rumah-rumahan
-  ctx.fillStyle='#7a2a2a'; ctx.fillRect(60,60,100,70); ctx.fillStyle='#333'; ctx.fillRect(120,90,40,40);
-  ctx.fillStyle='#2a5a7a'; ctx.fillRect(640,60,100,70); ctx.fillStyle='#ffcc00'; ctx.fillRect(690,90,30,30);
-  ctx.fillStyle='#555'; ctx.fillRect(60,370,100,70); ctx.fillStyle='#2a7a2a'; ctx.fillRect(640,370,100,70);
+  ctx.fillStyle='#5a4a33'; ctx.fillRect(0,240,800,22); ctx.fillRect(390,0,22,500);
+  ctx.fillStyle='#0a1a2a'; ctx.fillRect(0,0,800,45);
+  ctx.fillStyle='#ffdd55'; ctx.beginPath(); ctx.arc(720,25,18,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle='white'; ctx.font='10px Arial'; ctx.fillText('✦',100,20); ctx.fillText('✦',300,15); ctx.fillText('✦',500,25);
+  ctx.fillStyle='#7a2a2a'; ctx.fillRect(60,60,110,80); ctx.fillStyle='#ffcc00'; ctx.fillRect(110,90,30,30);
+  ctx.fillStyle='#2a5a7a'; ctx.fillRect(630,60,110,80); ctx.fillStyle='#ffcc00'; ctx.fillRect(680,90,30,30);
+  ctx.fillStyle='#555'; ctx.fillRect(60,370,110,80); ctx.fillStyle='#2a7a2a'; ctx.fillRect(630,370,110,80);
+  ctx.fillStyle='white'; ctx.font='12px Arial'; ctx.textAlign='center'; ctx.fillText('WARUNG',115,55); ctx.fillText('MASJID',685,55);
 
-  ctx.fillStyle='#ffcc00'; ctx.beginPath(); ctx.arc(player.x,player.y,16,0,Math.PI*2); ctx.fill();
-  ctx.font='20px Arial'; ctx.textAlign='center'; ctx.fillText('🧑',player.x,player.y+7);
-  zombies.forEach(z=>{
-    ctx.fillStyle=z.type=='fast'?'#ff4444':'#44ff44';
-    ctx.beginPath(); ctx.arc(z.x,z.y,15,0,Math.PI*2); ctx.fill();
-    ctx.fillText('🧟',z.x,z.y+7);
-  });
-  ctx.fillStyle='yellow'; bullets.forEach(b=>ctx.fillRect(b.x-3,b.y-3,6,6));
-  foods.forEach(f=>ctx.fillText('🍗',f.x,f.y));
+  foods.forEach(f=>{ ctx.font='24px Arial'; ctx.fillText('🍗',f.x,f.y+Math.sin(f.bob)*4); });
+  zombies.forEach(z=>drawZombie3D(z));
+  drawPlayer3D(player.x,player.y,player.walk,player.face);
+  bullets.forEach(b=>{ ctx.fillStyle='#ffff00'; ctx.beginPath(); ctx.arc(b.x,b.y,5,0,Math.PI*2); ctx.fill(); ctx.fillStyle='white'; ctx.beginPath(); ctx.arc(b.x-1,b.y-1,2,0,Math.PI*2); ctx.fill(); });
+  particles.forEach(p=>{ if(p.flash){ ctx.fillStyle='yellow'; ctx.beginPath(); ctx.arc(p.x,p.y,10,0,Math.PI*2); ctx.fill(); } else { ctx.fillStyle='red'; ctx.fillRect(p.x,p.y,4,4); } });
   document.getElementById('score').textContent=score;
-  if(player.hp<=0){ playing=false; alert('GAME OVER! Skor lu: '+score+'\nCoba lagi Pahlawan Kampung!'); location.reload(); }
+  if(player.hp<=0){ playing=false; alert('GAME OVER! Skor lu: '+score); location.reload(); }
   requestAnimationFrame(loop);
 }
 </script>
